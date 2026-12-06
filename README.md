@@ -103,6 +103,15 @@ address the loader rebases) it's the example to start from.
 loaded and run, and what protects the firmware from them, is in
 [docs/app-runtime.md](docs/app-runtime.md).
 
+## Install
+
+Open the [E16 Launcher Installer](https://charlesvestal.github.io/e16-sdk-examples/)
+in Chrome or Edge, with the E16 on USB. It flashes the launcher (restarting a
+running one into update mode by itself) and copies the apps to the E16's
+drive. The files are also on the
+[latest release](https://github.com/charlesvestal/e16-sdk-examples/releases/latest),
+for flashing by hand (below).
+
 ## Quick start
 
 ### Build
@@ -143,6 +152,14 @@ SysEx) already running and connected over USB, the same command reboots it
 into the bootloader, uploads, and waits for the launcher's port to come
 back. Shift + hold encoder 16 for 2 s also reboots the launcher into the
 bootloader without the SysEx round trip.
+
+### Releases
+
+Push a tag like `v1.0.0`. The [release workflow](.github/workflows/release.yml)
+builds the launcher (with `E16_DEV_CONSOLE=OFF`) and the apps, attaches them
+to a GitHub release, and puts the installer (`installer/index.html`) and the
+files on GitHub Pages. Its test checks the installer's SysEx against
+`e16_upload.py`: `node test/installer/installer_test.mjs build/launcher.bin`.
 
 ### Submodules
 

@@ -1,0 +1,91 @@
+# Builds the launcher (release build, no dev console) and its apps, attaches
+# them to a GitHub release, and puts the web installer (installer/) on GitHub
+# Pages with them. Push a tag like v1.0.0 to make a release. Run it by hand
+# (Actions tab) to just build and download the files from the run.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: carlosperate/arm-none-eabi-gcc-action@v1
+        with:
+          release: "10.3-2021.10"
+
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: Build the launcher
+        run: |
+          cmake -S . -B build -G Ninja -DE16_DEV_CONSOLE=OFF
+          cmake --build build
+
+      - name: Build the apps
+        run: |
+          cmake -S apps -B build-apps -G Ninja
+          cmake --build build-apps
+
+      - name: Check the installer's SysEx against e16_upload.py
+        run: node test/installer/installer_test.mjs build/launcher.bin
+
+      - name: Collect the files
+        run: |
+          APPS="x0x drone player plasma"
+          mkdir dist
+          cp build/launcher.bin build/launcher.syx external/E16-SDK/tools/e16_upload.py dist/
+          for a in $APPS; do cp build-apps/$a.e16app dist/; done
+          ls -l dist
+
+          # The Pages site: the installer and the firmware.
+          mkdir -p site/fw
+          cp installer/index.html site/
+          cp build/launcher.bin site/fw/
+          for a in $APPS; do cp build-apps/$a.e16app site/fw/; done
+          echo "${GITHUB_REF_NAME}" > site/fw/version.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: launcher
+          path: dist/*
+
+      - uses: actions/upload-pages-artifact@v3
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          path: site
+
+      - name: Make the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "E16 Launcher $GITHUB_REF_NAME" \
+            --notes "The E16 Launcher (launcher.bin, release build) and its apps: x0x-lite, Drone, the GIF player and Plasma.
+
+          Install it from the browser: https://charlesvestal.github.io/e16-sdk-examples/ (Chrome or Edge). Or see the README's *Flashing*.
+
+          x0x.e16app is GPL-3.0-only (apps/x0x/LICENSE); its source is this tag."
+
+  pages:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

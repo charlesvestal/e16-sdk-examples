@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>E16 Launcher Installer</title>
+<!--
+  Puts the E16 Launcher, and optionally its apps, on an E16 from the browser
+  (Chrome or Edge).
+
+  Step 1 sends launcher.bin to the E16 bootloader over Web MIDI SysEx, the
+  same protocol as E16-SDK/tools/e16_upload.py. If the launcher is already
+  running, it first asks it to restart into the bootloader (F0 7D 45 05 F7,
+  as tools/reflash.sh does).
+  Step 2 copies the chosen .e16app files into the apps folder of the E16's
+  drive (Disk mode) with the File System Access API.
+
+  On the release site (GitHub Pages) the files sit next to this page in fw/.
+  Opened any other way, it asks for the downloaded launcher.bin instead.
+
+  The script block with id "e16-upload" has no DOM use: the Node test
+  (test/installer/installer_test.mjs) extracts it and checks it against
+  e16_upload.py.
+-->
+<style>
+:root {
+  --page: #0c0d0f; --panel: #141518; --panel2: #1a1c20; --edge: #2a2d33; --edge2: #3a3e46;
+  --ink: #e4e6ea; --muted: #8b9099; --faint: #5b6068; --a: #2ec7b4;
+  --ok: #4cd07d; --warn: #f0b44c; --bad: #ff6b6b;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --page: #eceae6; --panel: #f8f7f4; --panel2: #ffffff; --edge: #d6d3cc; --edge2: #bdb9b0;
+    --ink: #1d1f23; --muted: #5e636b; --faint: #8f949b; --a: #0d9488;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--page); color: var(--ink); }
+body { font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+main { max-width: 640px; margin: 0 auto; padding: 32px 20px 60px; }
+h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: .02em; }
+.sub { color: var(--muted); margin: 0 0 24px; }
+section { background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; }
+h2 { font-size: 15px; margin: 0 0 8px; display: flex; align-items: center; gap: 10px; }
+h2 b { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--panel2); border: 1px solid var(--edge2); font-size: 12px; }
+section.done h2 b { background: var(--ok); border-color: var(--ok); color: #04110f; }
+ol { margin: 0 0 12px; padding-left: 20px; }
+li { margin: 3px 0; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.btn { appearance: none; font: inherit; color: inherit; background: var(--panel2); border: 1px solid var(--edge2); border-radius: 6px; padding: 6px 14px; cursor: pointer; }
+.btn:hover { border-color: var(--muted); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.primary { background: var(--a); color: #04110f; border-color: var(--a); font-weight: 600; }
+.status { color: var(--muted); font-size: 13px; }
+.status.ok { color: var(--ok); }
+.status.bad { color: var(--bad); }
+progress { width: 100%; height: 8px; margin-top: 10px; accent-color: var(--a); }
+.file { font-size: 12px; color: var(--faint); margin-top: 8px; }
+.file label { color: var(--muted); cursor: pointer; text-decoration: underline; }
+.file input { display: none; }
+.note { color: var(--muted); font-size: 13px; }
+.apps { display: grid; gap: 6px; margin: 0 0 14px; }
+.apps label { display: flex; gap: 10px; align-items: baseline; cursor: pointer; }
+.apps input { accent-color: var(--a); }
+.apps small { color: var(--muted); font-size: 12.5px; }
+a { color: var(--a); }
+code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12.5px; }
+#nosupport { border-color: var(--bad); }
+</style>
+</head>
+<body>
+<main>
+  <h1>E16 Launcher Installer</h1>
+  <p class="sub">Puts the E16 Launcher on your OXI E16: Lua scripts, native apps, Disk mode and more. Use Chrome or Edge on a computer, with the E16 on USB.</p>
+
+  <section id="nosupport" hidden>
+    <h2>This browser can't do it</h2>
+    <p class="note" id="nosupportText"></p>
+  </section>
+
+  <section id="s1">
+    <h2><b>1</b> Put the launcher on the E16</h2>
+    <p class="note"><strong>Updating?</strong> With the launcher running and on USB, just click <em>Flash the launcher</em>: it restarts the E16 into update mode by itself.</p>
+    <p class="note"><strong>First time?</strong> Put the E16 in update mode:</p>
+    <ol>
+      <li>Turn the E16 off.</li>
+      <li>Hold encoders 15 and 16, and press Shift to turn it on.</li>
+      <li>Click <em>Flash the launcher</em>. If the browser asks, allow MIDI.</li>
+    </ol>
+    <div class="row">
+      <button class="btn primary" id="flash">Flash the launcher</button>
+      <span class="status" id="flashStatus"></span>
+    </div>
+    <progress id="flashBar" max="1" value="0" hidden></progress>
+    <div class="file">launcher.bin: <span id="launcherName">from this release</span> ·
+      <label>use another file<input type="file" id="launcherPick" accept=".bin"></label></div>
+  </section>
+
+  <section id="s2">
+    <h2><b>2</b> Install apps <span class="note">(optional)</span></h2>
+    <div class="apps" id="apps"></div>
+    <ol>
+      <li>On the E16, pick <em>Disk mode</em> from the launcher menu. A drive appears on your computer.</li>
+      <li>Click <em>Install apps</em>, find the mounted E16 drive and choose the <code>apps</code> folder.</li>
+      <li>Eject the drive, then start an app from the E16's menu.</li>
+    </ol>
+    <div class="row">
+      <button class="btn primary" id="install">Install apps</button>
+      <span class="status" id="installStatus"></span>
+    </div>
+  </section>
+
+  <p class="note">More apps: <a href="https://charlesvestal.github.io/e16-swell/">Swell</a>, a snapshot-morphing performance controller.</p>
+  <p class="note">The launcher on <a href="https://github.com/charlesvestal/e16-sdk-examples">GitHub</a> · <span id="version"></span></p>
+</main>
+
+<script id="e16-upload">
+// The E16 bootloader's SysEx protocol (E16-SDK/tools/e16_upload.py).
+const E16Upload = (() => {
+  const HEADER = [0xF0, 0x00, 0x21, 0x5B, 0x02, 0x01];
+  const END = 0xF7;
+  const PAGE_SIZE = 2048;
+  const APP_BASE = 0x08004000;
+  const APP_MAX_SIZE = 512 * 1024 - 16 * 1024;
+  const RAM_START = 0x20000000, RAM_END = 0x20020000;
+  const msg = (cmd) => Uint8Array.from([...HEADER, 0x00, cmd, END]);
+  const RESTART = msg(0x55), EXIT = msg(0x52), ACK = msg(0x53), NACK = msg(0x54);
+  // Asks a running launcher to restart into the bootloader (tools/reflash.sh).
+  const REBOOT_TO_BOOTLOADER = Uint8Array.from([0xF0, 0x7D, 0x45, 0x05, 0xF7]);
+
+  // Throws if the image isn't E16 firmware linked for the bootloader.
+  function checkFirmware(image) {
+    if (image.length < 8) throw new Error("the file is too small to be firmware");
+    if (image.length > APP_MAX_SIZE) throw new Error(`the firmware is ${image.length} bytes, the limit is ${APP_MAX_SIZE}`);
+    const v = new DataView(image.buffer, image.byteOffset, image.byteLength);
+    const stack = v.getUint32(0, true), reset = v.getUint32(4, true);
+    if (!(stack > RAM_START && stack <= RAM_END)) throw new Error("this isn't E16 firmware (the stack pointer isn't in RAM)");
+    const addr = (reset & ~1) >>> 0;
+    if (!(reset & 1) || addr < APP_BASE || addr >= APP_BASE + APP_MAX_SIZE) throw new Error("this isn't E16 firmware (the reset handler is outside the app area)");
+  }
+
+  // One message per 2 KB page (zero-padded, nibble-encoded, with a checksum), then the reset message.
+  function buildMessages(image) {
+    checkFirmware(image);
+    const out = [];
+    for (let off = 0; off < image.length; off += PAGE_SIZE) {
+      const page = new Uint8Array(PAGE_SIZE);
+      page.set(image.subarray(off, off + PAGE_SIZE));
+      let sum = 0;
+      for (const b of page) sum = (sum + b) & 0xFF;
+      const m = new Uint8Array(HEADER.length + 2 + (PAGE_SIZE + 1) * 2 + 1);
+      m.set(HEADER); m[6] = 0x00; m[7] = 0x7E;
+      let i = 8;
+      for (const b of page) { m[i++] = b >> 4; m[i++] = b & 0x0F; }
+      m[i++] = sum >> 4; m[i++] = sum & 0x0F;
+      m[i] = END;
+      out.push(m);
+    }
+    out.push(Uint8Array.from([...HEADER, 0x00, 0x7F, END]));
+    return out;
+  }
+
+  const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+  return { buildMessages, checkFirmware, RESTART, EXIT, ACK, NACK, REBOOT_TO_BOOTLOADER, same, PAGE_SIZE };
+})();
+if (typeof module !== "undefined") module.exports = E16Upload;
+</script>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const SETTLE_MS = 200, ACK_TIMEOUT_MS = 4000, REBOOT_WAIT_MS = 20000, BACK_WAIT_MS = 10000;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const APPS = [
+    { file: "x0x.e16app", name: "x0x-lite", about: "808 drums and a 303 on a 16-step sequencer", doc: "x0x.md" },
+    { file: "drone.e16app", name: "Drone", about: "an evolving drone synth, 16 macros on the encoders", doc: "drone.md" },
+    { file: "player.e16app", name: "GIF player", about: "animations on the screen and rings", doc: "player.md" },
+    { file: "plasma.e16app", name: "Plasma", about: "a plasma effect with a rainbow on the rings", doc: null },
+  ];
+  let launcherFile = null, hosted = false;
+
+  function status(id, text, kind) {
+    const el = $(id);
+    el.textContent = text;
+    el.className = "status" + (kind ? " " + kind : "");
+  }
+
+  async function fetchFw(name) {
+    let res;
+    try { res = await fetch("fw/" + name, { cache: "no-cache" }); } catch { res = null; }
+    if (!res || !res.ok) throw new Error(`couldn't load ${name} from this page. Download it from the release and choose it with "use another file"`);
+    return new Uint8Array(await res.arrayBuffer());
+  }
+
+  async function release() {
+    try {
+      const res = await fetch("fw/version.txt", { cache: "no-cache" });
+      if (res.ok) { hosted = true; $("version").textContent = "release " + (await res.text()).trim(); }
+    } catch {}
+    const docs = "https://github.com/charlesvestal/e16-sdk-examples/blob/main/docs/";
+    $("apps").innerHTML = APPS.map((a, i) =>
+      `<label><input type="checkbox" data-i="${i}" checked> <span><strong>${a.name}</strong> <small>${a.about}${a.doc ? ` · <a href="${docs}${a.doc}" target="_blank">manual</a>` : ""}</small></span></label>`).join("");
+    if (!hosted) {
+      $("launcherName").textContent = "choose the downloaded file";
+      $("s2").querySelector("ol").insertAdjacentHTML("beforebegin",
+        '<p class="note">This copy of the page has no apps with it. Use the <a href="https://charlesvestal.github.io/e16-sdk-examples/">release site</a>, or copy them from the release by hand.</p>');
+      $("install").disabled = true;
+    }
+  }
+
+  $("launcherPick").onchange = (e) => { launcherFile = e.target.files[0] || null; if (launcherFile) $("launcherName").textContent = launcherFile.name; };
+
+  const isBootloader = (p) => /fw update/i.test(p.name);
+  const isLauncher = (p) => /e16/i.test(p.name) && !isBootloader(p);
+  const findPort = (ports, test) => [...ports.values()].find(test);
+  async function waitForPort(access, test, ms) {
+    const deadline = performance.now() + ms;
+    while (performance.now() < deadline) {
+      if (findPort(access.outputs, test) && findPort(access.inputs, test)) return true;
+      await sleep(250);
+    }
+    return false;
+  }
+
+  // Step 1: the launcher, over SysEx.
+  $("flash").onclick = async () => {
+    const btn = $("flash"), bar = $("flashBar");
+    btn.disabled = true;
+    let input, output;
+    try {
+      status("flashStatus", "Loading the launcher…");
+      const image = launcherFile ? new Uint8Array(await launcherFile.arrayBuffer()) : await fetchFw("launcher.bin");
+      const messages = E16Upload.buildMessages(image);
+      const pages = messages.slice(0, -1), final = messages[messages.length - 1];
+
+      status("flashStatus", "Asking for MIDI access…");
+      let access;
+      try { access = await navigator.requestMIDIAccess({ sysex: true }); }
+      catch { throw new Error("MIDI access was blocked. Allow it for this page (the icon at the left of the address bar) and try again"); }
+
+      // A running launcher: ask it to restart into update mode.
+      if (!findPort(access.outputs, isBootloader)) {
+        const running = findPort(access.outputs, isLauncher);
+        if (!running) throw new Error("no E16 found. Plug it in, or put it in update mode (turn it off, hold encoders 15 and 16, press Shift) and try again");
+        status("flashStatus", `Restarting ${running.name} into update mode…`);
+        await running.open();
+        running.send(E16Upload.REBOOT_TO_BOOTLOADER);
+        await sleep(SETTLE_MS);
+        running.close();
+        if (!await waitForPort(access, isBootloader, REBOOT_WAIT_MS))
+          throw new Error("the E16 didn't restart into update mode. Turn it off, hold encoders 15 and 16, press Shift, and try again");
+        await sleep(500);
+      }
+      output = findPort(access.outputs, isBootloader); input = findPort(access.inputs, isBootloader);
+      if (!output || !input) throw new Error("the E16's update port isn't there. Turn it off, hold encoders 15 and 16, press Shift, and try again");
+      await input.open(); await output.open();
+
+      // Replies from the bootloader, in order.
+      const replies = [];
+      let wake = null;
+      input.onmidimessage = (e) => { replies.push(e.data); if (wake) wake(); };
+      const waitForAck = async (n) => {
+        const deadline = performance.now() + ACK_TIMEOUT_MS;
+        for (;;) {
+          while (replies.length) {
+            const r = replies.shift();
+            if (E16Upload.same(r, E16Upload.ACK)) return;
+            if (E16Upload.same(r, E16Upload.NACK)) throw new Error(`the E16 refused page ${n}`);
+          }
+          const left = deadline - performance.now();
+          if (left <= 0) throw new Error(`no answer from the E16 to page ${n}`);
+          await new Promise((r) => { wake = r; setTimeout(r, left); });
+          wake = null;
+        }
+      };
+
+      bar.hidden = false; bar.max = pages.length; bar.value = 0;
+      await sleep(SETTLE_MS);
+      output.send(E16Upload.RESTART);   // restart the page counter, in case an earlier upload stopped part-way
+      await sleep(SETTLE_MS);
+      replies.length = 0;
+      try {
+        for (let n = 1; n <= pages.length; n++) {
+          output.send(pages[n - 1]);
+          await waitForAck(n);
+          bar.value = n;
+          status("flashStatus", `Flashing: page ${n} of ${pages.length}`);
+        }
+        output.send(final);
+        output.send(E16Upload.EXIT);
+      } catch (e) {
+        output.send(E16Upload.EXIT);
+        throw new Error(`${e.message}. Put the E16 back in update mode and try again`);
+      }
+      input.onmidimessage = null; input.close(); output.close(); input = output = null;
+
+      status("flashStatus", "Flashed. Waiting for the E16 to restart…");
+      const back = await waitForPort(access, isLauncher, BACK_WAIT_MS);
+      status("flashStatus", back ? "Done. The launcher is running." : "Done. The E16 restarts with the launcher.", "ok");
+      $("s1").classList.add("done");
+    } catch (e) {
+      status("flashStatus", "Didn't work: " + e.message + ".", "bad");
+    } finally {
+      if (input) { input.onmidimessage = null; input.close(); }
+      if (output) output.close();
+      btn.disabled = false;
+    }
+  };
+
+  // Step 2: the chosen apps, written into the drive's apps folder.
+  $("install").onclick = async () => {
+    const btn = $("install");
+    const chosen = [...$("apps").querySelectorAll("input:checked")].map((c) => APPS[+c.dataset.i]);
+    if (!chosen.length) { status("installStatus", "Tick at least one app.", "bad"); return; }
+    btn.disabled = true;
+    try {
+      let dir;
+      try { dir = await window.showDirectoryPicker({ id: "e16-apps", mode: "readwrite" }); }
+      catch (e) { if (e.name === "AbortError") { status("installStatus", ""); return; } throw e; }
+      // Picking the drive itself instead of its apps folder works too, where the browser allows it.
+      if (dir.name.toLowerCase() !== "apps") {
+        try { dir = await dir.getDirectoryHandle("apps"); }
+        catch { throw new Error(`"${dir.name}" isn't the apps folder. Find the mounted E16 drive and choose the folder called apps`); }
+      }
+      for (const [i, app] of chosen.entries()) {
+        status("installStatus", `Copying ${app.name} (${i + 1} of ${chosen.length})…`);
+        const bytes = await fetchFw(app.file);
+        const w = await (await dir.getFileHandle(app.file, { create: true })).createWritable();
+        await w.write(bytes);
+        await w.close();
+      }
+      status("installStatus", `Done: ${chosen.map((a) => a.name).join(", ")}. Eject the drive, then start an app from the E16's menu.`, "ok");
+      $("s2").classList.add("done");
+    } catch (e) {
+      status("installStatus", "Didn't work: " + e.message + ".", "bad");
+    } finally {
+      btn.disabled = !hosted;
+    }
+  };
+
+  const missing = [];
+  if (!window.isSecureContext) missing.push("This page needs to be opened over https or from a file.");
+  else {
+    if (!navigator.requestMIDIAccess) missing.push("It has no Web MIDI, so it can't flash the launcher.");
+    if (!window.showDirectoryPicker) missing.push("It can't write to folders, so it can't install apps.");
+  }
+  if (missing.length) {
+    $("nosupport").hidden = false;
+    $("nosupportText").textContent = missing.join(" ") + " Use Chrome or Edge on a computer, or follow the README's flashing steps.";
+    if (!navigator.requestMIDIAccess || !window.isSecureContext) $("flash").disabled = true;
+    if (!window.showDirectoryPicker || !window.isSecureContext) $("install").disabled = true;
+  }
+  release();
+})();
+</script>
+</body>
+</html>
