@@ -37,7 +37,8 @@ static port_host_ring_t g_rings[16];
 static char g_labels[16][5];
 static int g_label_set[16];
 
-static char g_title[16];
+static char g_title[25]; /* 24 chars + NUL, matches port_e16.c */
+static char g_title_align;
 
 static char g_log[MAX_LOG];
 static size_t g_log_len = 0;
@@ -327,6 +328,11 @@ void rt_port_title(const char *text)
     g_title[n] = '\0';
 }
 
+void rt_port_title_align(char align)
+{
+    g_title_align = align;
+}
+
 void rt_port_log(const char *text, size_t len)
 {
     if (len >= sizeof g_log) {
@@ -385,6 +391,11 @@ const char *port_host_label(int index1based)
 const char *port_host_title(void)
 {
     return g_title;
+}
+
+char port_host_title_align(void)
+{
+    return g_title_align;
 }
 
 const char *port_host_log_history(size_t *len)

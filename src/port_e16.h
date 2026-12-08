@@ -29,6 +29,9 @@ void port_e16_leds_redraw(void);
 const char *port_e16_label(int index);
 const char *port_e16_title(void);
 
+/* The script-set title alignment: 'L', 'C', 'R' or 0 = the default (center). */
+char port_e16_title_align(void);
+
 /* Changes whenever a label or the title changes (to skip redraws). */
 uint32_t port_e16_ui_version(void);
 

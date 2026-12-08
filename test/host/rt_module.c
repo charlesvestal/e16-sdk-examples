@@ -370,6 +370,13 @@ static int l_title(lua_State *L)
     return 1;
 }
 
+static int l_title_align(lua_State *L)
+{
+    char a = port_host_title_align();
+    lua_pushstring(L, a == 'L' ? "left" : a == 'R' ? "right" : "center");
+    return 1;
+}
+
 static int l_rate(lua_State *L)
 {
     lua_pushinteger(L, rt_api_clock_rate());
@@ -1203,6 +1210,7 @@ static const luaL_Reg rt_funcs[] = {
     {"rings", l_rings},
     {"labels", l_labels},
     {"title", l_title},
+    {"title_align", l_title_align},
     {"rate", l_rate},
     {"clear_sent", l_clear_sent},
     {"now", l_now},

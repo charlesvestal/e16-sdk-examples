@@ -2,7 +2,7 @@
 #define RT_SCENE_H
 #include <stdint.h>
 
-#define RT_MAX_PAGES 12
+#define RT_MAX_PAGES 16
 
 /* Longest scene name rt_load() accepts (not counting the NUL). var and
  * store key their per-scene RAM (rt_api_var.c, rt_api_store.c) by this

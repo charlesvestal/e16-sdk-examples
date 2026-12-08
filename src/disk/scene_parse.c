@@ -209,7 +209,7 @@ static int split_pages(scene_parsed_t *out, const char *val, int line_no, scene_
         size_t len = (size_t)(p - start);
         if (len > 0) { /* a run between commas that isn't empty */
             if (n >= RT_MAX_PAGES) {
-                set_err(err, line_no, "--@scene pages: too many (max 12)");
+                set_err(err, line_no, "--@scene pages: too many (max 16)");
                 return -1;
             }
             char *copy = arena_push(out, start, len);

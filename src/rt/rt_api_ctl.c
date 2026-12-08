@@ -111,6 +111,19 @@ static int l_controller_getPage(lua_State *L)
     return 1;
 }
 
+/* Sets the current page (1-based), firing page.onPageChange so the script
+ * can react the same way as to a launcher switch (e.g. jump to a start
+ * page from onInit). Out-of-range pages are ignored, mirroring the
+ * fail-safe reading rt_show_page() itself guarantees on the wiring side. */
+static int l_controller_setPage(lua_State *L)
+{
+    int page = (int)luaL_checkinteger(L, 1);
+    if (page >= 1 && (g_pages == 0 || page <= g_pages)) {
+        rt_show_page(page);
+    }
+    return 0;
+}
+
 static int l_controller_set(lua_State *L)
 {
     /* A no-op that accepts the stock argument shapes: controller.set(id, t). */
@@ -170,6 +183,8 @@ void rt_api_ctl_open(lua_State *L, const rt_scene_t *scene)
     lua_newtable(L);
     lua_pushcfunction(L, l_controller_getPage);
     lua_setfield(L, -2, "getPage");
+    lua_pushcfunction(L, l_controller_setPage);
+    lua_setfield(L, -2, "setPage");
     lua_pushcfunction(L, l_controller_set);
     lua_setfield(L, -2, "set");
     lua_pushcfunction(L, l_controller_setByIndex);

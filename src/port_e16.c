@@ -62,8 +62,9 @@ static uint8_t g_ring_color[LEDS_RINGS];
 
 static char g_labels[16][5];
 static bool g_label_set[16];
-static char g_title[16];
+static char g_title[25]; /* 24 chars + NUL (was 16) */
 static bool g_title_set;
+static char g_title_align; /* 'L', 'C', 'R' or 0 = the default (center) */
 static uint32_t g_ui_version;
 
 void port_e16_init(void)
@@ -292,6 +293,14 @@ void rt_port_title(const char *text)
     set_text(g_title, sizeof g_title, &g_title_set, text);
 }
 
+void rt_port_title_align(char align)
+{
+    if (align != g_title_align) {
+        g_title_align = align;
+        g_ui_version++;
+    }
+}
+
 const char *port_e16_label(int index)
 {
     return (index >= 1 && index <= 16 && g_label_set[index - 1]) ? g_labels[index - 1] : NULL;
@@ -300,6 +309,11 @@ const char *port_e16_label(int index)
 const char *port_e16_title(void)
 {
     return g_title_set ? g_title : NULL;
+}
+
+char port_e16_title_align(void)
+{
+    return g_title_align;
 }
 
 uint32_t port_e16_ui_version(void)

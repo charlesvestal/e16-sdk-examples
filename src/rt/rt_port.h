@@ -33,6 +33,7 @@ void rt_port_ring(int index, int value, int color);
 /* Label slot 1-16 (NULL = reset); title (NULL = reset to the scene title). */
 void rt_port_label(int index, const char *text);
 void rt_port_title(const char *text);
+void rt_port_title_align(char align); /* 'L', 'C', 'R' */
 /* print() output and runtime errors. */
 void rt_port_log(const char *text, size_t len);
 

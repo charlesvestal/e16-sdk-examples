@@ -139,7 +139,21 @@ static void text_mono(int x, int y, const char *s, int n)
 static void title_bar(const char *s)
 {
     fill_rect(0, 0, W, BAR_H);
-    text_centered(0, W, 1, s, 15, true);
+    /* Up to 24 chars; the 128-px display fits ~23 proportional ones on
+     * average (measured 5.5 px/char), and anything past the buffer clips
+     * at the screen edge (pixel_column bounds-checks), so a wide
+     * 24-char title may lose a few pixels on the right. The script
+     * picks the alignment via page.setTitleAlign: left reads from the
+     * left edge, center is the stock look, right hugs the right edge.
+     */
+    char a = port_e16_title_align();
+    if (a == 'L') {
+        text(0, 1, s, 24, true);
+    } else if (a == 'R') {
+        text(W - font_text_width(s, 24), 1, s, 24, true);
+    } else {
+        text_centered(0, W, 1, s, 24, true);
+    }
 }
 
 /* --- screens --- */

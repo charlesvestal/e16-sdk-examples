@@ -185,10 +185,38 @@ static int l_page_setTitle(lua_State *L)
 {
     size_t len;
     const char *s = luaL_checklstring(L, 1, &len);
-    if (len > 15) {
-        luaL_error(L, "title too long: '%s'", s);
+    /* The title bar shows up to 24 chars; longer strings CLIP instead of
+     * raising. An error here would abort the script's page update on
+     * every update tick and freeze the title row at its last fitting
+     * paint, while a clip merely loses the tail. Wide 24-char titles can
+     * still lose a few pixels at the panel edge; that is a measured
+     * display limit, not a bug. */
+    if (len > 24) {
+        char buf[25];
+        memcpy(buf, s, 24);
+        buf[24] = '\0';
+        rt_port_title(buf);
+        return 0;
     }
     rt_port_title(s);
+    return 0;
+}
+
+static int l_page_setTitleAlign(lua_State *L)
+{
+    const char *s = luaL_checkstring(L, 1);
+    char a;
+    if (strcmp(s, "left") == 0) {
+        a = 'L';
+    } else if (strcmp(s, "center") == 0) {
+        a = 'C';
+    } else if (strcmp(s, "right") == 0) {
+        a = 'R';
+    } else {
+        luaL_error(L, "title align must be 'left', 'center' or 'right'");
+        return 0;
+    }
+    rt_port_title_align(a);
     return 0;
 }
 
@@ -226,6 +254,8 @@ void rt_api_out_open(lua_State *L)
     lua_newtable(L);
     lua_pushcfunction(L, l_page_setTitle);
     lua_setfield(L, -2, "setTitle");
+    lua_pushcfunction(L, l_page_setTitleAlign);
+    lua_setfield(L, -2, "setTitleAlign");
     lua_pushcfunction(L, l_page_resetTitle);
     lua_setfield(L, -2, "resetTitle");
     lua_setglobal(L, "page");

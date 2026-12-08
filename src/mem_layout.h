@@ -50,7 +50,7 @@
  * The pool gets the rest of the CCM below the records. Grow this (and
  * the pool shrinks) when adding a CCM_BSS buffer; the build check says
  * when it's too small. */
-#define CCM_STATIC_BYTES 10752u
+#define CCM_STATIC_BYTES 10816u
 #define LUA_CCM_POOL_BYTES (CCM_SIZE - CCM_RECORDS_SIZE - CCM_STATIC_BYTES)
 
 /* Normal mode: the Lua heap's SRAM pool, right after _ebss. Sized to leave
